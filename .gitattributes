@@ -6,3 +6,4 @@
 *.json text eol=lf
 VERSION text eol=lf
 *.mjs text eol=lf
+*.yml text eol=lf

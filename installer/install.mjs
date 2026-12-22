@@ -6,6 +6,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { check } from "../core/lib/check.mjs";
 import { applyPlan, hashesOf, planFiles } from "../core/lib/files.mjs";
+import { applyHooks, planHooks } from "../core/lib/hook-config.mjs";
 import { generate } from "../core/lib/generate.mjs";
 import {
   CLIENTS, CONFIG_PATH, CORE_DIR, HarnessError, LOCK_PATH, insideRoot, listFiles, readConfig, readJson,
@@ -59,6 +60,7 @@ function initialConfig(options) {
     schemaVersion: 1,
     profile,
     clients,
+    hooks: true,
     verify: { default: [], checks: {} },
     models: {},
     budgets: { "AGENTS.md": 12288, ".project/state.md": 8192 },
@@ -95,15 +97,17 @@ function prepare(root, options) {
   const generated = generate(root, join(SOURCE, "core"), config);
   const managed = new Map([...core, ...generated]);
   const plan = planFiles(root, managed, { ...lock.core, ...lock.generated });
-  return { installed, lock, core, generated, managed, plan, seeds };
+  const hooks = planHooks(root, config);
+  return { installed, lock, core, generated, managed, plan, seeds, hooks };
 }
 
-function report({ installed, lock, plan, seeds }) {
+function report({ installed, lock, plan, seeds, hooks }) {
   console.log(installed ? `Upgrade ${lock.version} → ${VERSION}` : `New install ${VERSION}`);
   const groups = [
     ["Create (project-owned)", [...seeds.keys()]],
     ["Create", plan.create],
     ["Update", plan.update],
+    ["Hooks (other settings kept)", [...hooks.keys()]],
     ["Remove", plan.remove],
     ["Conflict", plan.conflict],
     ["Keep (edited by hand)", plan.keep],
@@ -154,6 +158,7 @@ async function main() {
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
   const backup = `.agent-harness-backup/${stamp}`;
   applyPlan(target, work.managed, work.plan, backup);
+  applyHooks(target, work.hooks);
   for (const [path, content] of work.seeds) {
     const absolute = insideRoot(target, path);
     mkdirSync(dirname(absolute), { recursive: true });
