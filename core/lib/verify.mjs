@@ -4,6 +4,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { fingerprint, recordVerification } from "./state.mjs";
 import { CONFIG_PATH, HarnessError, insideRoot, readConfig, readJson } from "./util.mjs";
 
 export const NOT_VERIFIED = 2;
@@ -64,7 +65,10 @@ export function verify(root, ids = [], { env = process.env, log = console.log, s
   if (Number(env[DEPTH] ?? 0) > 0) {
     throw new HarnessError("A check called harness verify again (recursion); refusing to run.", RECURSIVE);
   }
-  const results = selectChecks(root, ids).map((check) => {
+  const selected = selectChecks(root, ids);
+  const config = readConfig(root);
+  const code = fingerprint(root, config);
+  const results = selected.map((check) => {
     log(`\n> ${check.id}: ${check.argv.join(" ")} (in ${check.cwd})`);
     const [program, ...args] = check.argv;
     const result = spawnSync(program, args, {
@@ -80,5 +84,15 @@ export function verify(root, ids = [], { env = process.env, log = console.log, s
   log("");
   for (const { id, passed, detail } of results) log(`${passed ? "PASS" : "FAIL"} ${id} (${detail})`);
   log("This covers only the checks listed above.");
+  if (code) {
+    if (fingerprint(root, config) !== code) {
+      log("Note: files changed while the checks ran, so the result applies to the earlier version. Run verify again.");
+    }
+    try {
+      recordVerification(root, code, Object.fromEntries(results.map(({ id, passed }) => [id, passed])));
+    } catch (error) {
+      log(`Note: the result could not be recorded (${error.message}).`);
+    }
+  }
   return results.every(({ passed }) => passed) ? 0 : 1;
 }

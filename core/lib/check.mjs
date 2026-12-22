@@ -4,6 +4,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { planFiles } from "./files.mjs";
 import { generate } from "./generate.mjs";
+import { planHooks } from "./hook-config.mjs";
 import { checkLinks } from "./links.mjs";
 import { loadTasks } from "./tasks.mjs";
 import { CORE_DIR, LOCK_PATH, hashContent, listFiles, readConfig, readJson, readText } from "./util.mjs";
@@ -49,6 +50,10 @@ export function check(root) {
           : `${path}: out of sync; run node .agent-harness/harness.mjs sync.`,
       );
     }
+  }
+
+  for (const path of planHooks(root, config).keys()) {
+    errors.push(`${path}: hooks do not match .project/harness.json; run node .agent-harness/harness.mjs sync.`);
   }
 
   const documents = [

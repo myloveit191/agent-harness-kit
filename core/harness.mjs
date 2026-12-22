@@ -1,22 +1,25 @@
 #!/usr/bin/env node
 // Project-side entrypoint: node .agent-harness/harness.mjs <command>
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { check } from "./lib/check.mjs";
 import { applyPlan, hashesOf, planFiles } from "./lib/files.mjs";
 import { generate } from "./lib/generate.mjs";
+import { applyHooks, planHooks } from "./lib/hook-config.mjs";
+import { onTurnEnd, onTurnStart, stopOutput } from "./lib/stop-hook.mjs";
 import { showTask } from "./lib/tasks.mjs";
-import { HarnessError, LOCK_PATH, findRoot, insideRoot, readConfig, readJson } from "./lib/util.mjs";
+import { CLIENTS, HarnessError, LOCK_PATH, findRoot, insideRoot, readConfig, readJson } from "./lib/util.mjs";
 import { verify } from "./lib/verify.mjs";
 
 const HELP = `Usage: node .agent-harness/harness.mjs <command>
 
   verify [id...]     Run the project's checks. 0 pass, 1 fail, 2 not verified.
   check              Validate harness files, links, tasks and size budgets.
-  sync [--force]     Regenerate skills and roles for each agent client.
+  sync [--force]     Regenerate skills, roles and hooks for each agent client.
   task [id]          List open tasks, or show one with its prerequisites.
-  run-dir <name>     Create a results folder for a multi-agent run.`;
+  run-dir <name>     Create a results folder for a multi-agent run.
+  hook <client> <start|stop>   Called by the agent clients, not by hand.`;
 
 const CORE = dirname(fileURLToPath(import.meta.url));
 
@@ -26,7 +29,9 @@ function timestamp() {
 
 function sync(root, force) {
   const lock = readJson(root, LOCK_PATH);
-  const desired = generate(root, CORE, readConfig(root));
+  const config = readConfig(root);
+  const desired = generate(root, CORE, config);
+  const hooks = planHooks(root, config);
   const plan = planFiles(root, desired, lock.generated);
   if (plan.conflict.length > 0 && !force) {
     throw new HarnessError(
@@ -36,10 +41,12 @@ function sync(root, force) {
   }
   const backup = `.agent-harness-backup/${timestamp()}`;
   applyPlan(root, desired, plan, backup);
+  applyHooks(root, hooks);
   writeFileSync(join(root, LOCK_PATH), `${JSON.stringify({ ...lock, generated: hashesOf(desired) }, null, 2)}\n`);
   console.log(
     `Synced: ${plan.create.length} created, ${plan.update.length + plan.conflict.length} updated, ${plan.remove.length} removed.`,
   );
+  for (const path of hooks.keys()) console.log(`Hooks updated: ${path}`);
   if (plan.conflict.length > 0) console.log(`Previous versions saved in ${backup}/`);
   for (const path of plan.keep) console.log(`Kept because it was edited by hand: ${path}`);
   return 0;
@@ -65,6 +72,20 @@ function createRunDirectory(root, name) {
   return 0;
 }
 
+/** A broken hook must never trap the agent, so every failure lets it finish. */
+function runHook(root, client, event) {
+  let output = client === "antigravity" ? "{}" : "";
+  try {
+    const input = JSON.parse(readFileSync(0, "utf8"));
+    if (event === "start") onTurnStart(root, client, input);
+    else output = stopOutput(client, onTurnEnd(root, client, input));
+  } catch (error) {
+    console.error(`agent-harness hook skipped: ${error.message}`);
+  }
+  if (output) console.log(output);
+  return 0;
+}
+
 function main([command, ...args]) {
   if (!command || command === "help" || command === "--help" || command === "-h") {
     console.log(HELP);
@@ -72,7 +93,7 @@ function main([command, ...args]) {
   }
   const force = command === "sync" && args.includes("--force");
   const values = args.filter((argument) => !(command === "sync" && argument === "--force"));
-  const limit = { verify: Infinity, check: 0, sync: 0, task: 1, "run-dir": 1 }[command];
+  const limit = { verify: Infinity, check: 0, sync: 0, task: 1, "run-dir": 1, hook: 2 }[command];
   if (limit === undefined) throw new HarnessError(`Unknown command: ${command}\n\n${HELP}`);
   const extra = values.find((value, index) => value.startsWith("-") || index >= limit);
   if (extra) throw new HarnessError(`Invalid argument: ${extra}`);
@@ -82,6 +103,12 @@ function main([command, ...args]) {
   if (command === "check") return reportCheck(root);
   if (command === "sync") return sync(root, force);
   if (command === "task") return showTask(root, values[0]);
+  if (command === "hook") {
+    if (!CLIENTS.includes(values[0]) || !["start", "stop"].includes(values[1])) {
+      throw new HarnessError(`Usage: hook <${CLIENTS.join("|")}> <start|stop>`);
+    }
+    return runHook(root, ...values);
+  }
   return createRunDirectory(root, values[0]);
 }
 

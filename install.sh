@@ -3,11 +3,12 @@
 set -euo pipefail
 
 REPO_URL="${AGENT_HARNESS_REPO:-https://github.com/myloveit191/agent-harness-kit}"
-REF="${AGENT_HARNESS_REF:-main}"
+# A release tag by default; set AGENT_HARNESS_REF to install a branch or another tag.
+REF="${AGENT_HARNESS_REF:-v0.2.0}"
 
 if ! command -v node >/dev/null 2>&1 ||
-  ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)'; then
-  echo "agent-harness-kit requires Node.js 20 or newer." >&2
+  ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)'; then
+  echo "agent-harness-kit requires Node.js 22 or newer." >&2
   exit 127
 fi
 
@@ -22,7 +23,7 @@ fi
 TEMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TEMP_DIR"' EXIT
 echo "Downloading $REPO_URL ($REF)..." >&2
-curl -fsSL "$REPO_URL/archive/refs/heads/$REF.tar.gz" -o "$TEMP_DIR/source.tar.gz"
+curl -fsSL "$REPO_URL/archive/$REF.tar.gz" -o "$TEMP_DIR/source.tar.gz"
 mkdir "$TEMP_DIR/source"
 tar -xzf "$TEMP_DIR/source.tar.gz" -C "$TEMP_DIR/source" --strip-components=1
 if [ ! -f "$TEMP_DIR/source/installer/install.mjs" ]; then

@@ -35,7 +35,8 @@ which permission, and why.
 | Another model, one turn, read-only | [One-shot CLI call](references/cli.md) |
 | Another model, several turns or live monitoring | [Herdr](references/herdr.md), only when `HERDR_ENV=1` |
 
-If the subagent tool offers no choice of role (seen with Codex), start the brief
+If the subagent tool offers no choice of role (Codex, until the project is
+trusted), start the brief
 with: "Read `.agent-harness/roles/<role>.md` and act in that role". Use
 `.project/roles/<role>.md` instead if the project has one.
 

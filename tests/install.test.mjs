@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, readdirSync, symlinkSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { REPO, configure, harness, install, project, read, shell, write } from "./helpers.mjs";
+
+const posixOnly = { skip: process.platform === "win32" && "needs a POSIX shell or symlinks" };
 
 for (const profile of ["lite", "product"]) {
   test(`installs ${profile} and passes its own check`, (t) => {
@@ -34,7 +36,7 @@ test("reinstall is a no-op and does not recreate deleted seed files", (t) => {
   const root = project(t);
   install(root);
   write(root, ".project/state.md", "edited\n");
-  shell("rm", [join(root, ".project/tasks/T-001.md")]);
+  rmSync(join(root, ".project/tasks/T-001.md"));
   const result = install(root);
   assert.equal(result.code, 0, result.output);
   assert.equal(read(root, ".project/state.md"), "edited\n");
@@ -64,7 +66,7 @@ test("upgrade updates changed files, removes dropped ones, keeps edited ones", (
   const run = () => shell(process.execPath, [join(source, "installer/install.mjs"), "--target", root, "--yes"]);
   assert.equal(run().code, 0);
   write(root, ".agent-harness/edited.md", "local\n");
-  shell("rm", [join(source, "core/dropped.md"), join(source, "core/edited.md")]);
+  for (const name of ["dropped.md", "edited.md"]) rmSync(join(source, "core", name));
   write(source, "core/rules.md", "# new rules\n");
   write(source, "VERSION", "9.9.9\n");
   const result = run();
@@ -90,7 +92,7 @@ test("an unknown .agent-harness folder is refused without writing", (t) => {
   assert.deepEqual(readdirSync(root), [".agent-harness"]);
 });
 
-test("refuses to write through a symlink that leaves the project", (t) => {
+test("refuses to write through a symlink that leaves the project", posixOnly, (t) => {
   const root = project(t);
   const outside = project(t);
   symlinkSync(outside, join(root, ".claude"));
@@ -117,22 +119,41 @@ test("bad arguments fail with a clear message", (t) => {
   assert.deepEqual(readdirSync(root), []);
 });
 
-test("install.sh works from a checkout and from a piped download", (t) => {
+test("install.sh works from a checkout and from a piped download", posixOnly, (t) => {
   const local = project(t);
   assert.equal(shell("bash", [join(REPO, "install.sh"), "--target", local, "--yes"]).code, 0);
 
   const remote = project(t);
   const piped = project(t);
-  mkdirSync(join(remote, "archive/refs/heads"), { recursive: true });
+  mkdirSync(join(remote, "archive"), { recursive: true });
   mkdirSync(join(remote, "src"));
   for (const name of ["core", "installer", "profiles", "VERSION"]) {
     cpSync(join(REPO, name), join(remote, "src", name), { recursive: true });
   }
-  shell("tar", ["-czf", join(remote, "archive/refs/heads/main.tar.gz"), "-C", remote, "src"]);
+  shell("tar", ["-czf", join(remote, "archive/main.tar.gz"), "-C", remote, "src"]);
   const result = shell("bash", ["-s", "--", "--target", piped, "--yes"], {
     input: read(REPO, "install.sh"),
     env: { ...process.env, AGENT_HARNESS_REPO: `file://${encodeURI(remote)}`, AGENT_HARNESS_REF: "main" },
   });
   assert.equal(result.code, 0, result.output);
   assert.equal(harness(piped, "check").code, 0);
+});
+
+test("an upgrade points out hooks only while the project has not chosen", (t) => {
+  const root = project(t);
+  assert.doesNotMatch(install(root).output, /end-of-turn reminder/);
+  configure(root, (config) => delete config.hooks);
+  harness(root, "sync");
+  assert.match(install(root).output, /"hooks": true/);
+  configure(root, (config) => (config.hooks = false));
+  assert.doesNotMatch(install(root).output, /end-of-turn reminder/);
+});
+
+test("the install scripts and both READMEs name the current version", () => {
+  const tag = `v${read(REPO, "VERSION").trim()}`;
+  for (const path of ["install.sh", "install.ps1", "README.md", "README.vi.md"]) {
+    const versions = read(REPO, path).match(/\bv\d+\.\d+\.\d+(?:-[\w.]+)?/g) ?? [];
+    assert.ok(versions.length > 0, `${path} names no version`);
+    assert.deepEqual([...new Set(versions)], [tag], path);
+  }
 });
