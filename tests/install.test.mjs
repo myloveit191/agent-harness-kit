@@ -125,16 +125,35 @@ test("install.sh works from a checkout and from a piped download", posixOnly, (t
 
   const remote = project(t);
   const piped = project(t);
-  mkdirSync(join(remote, "archive/refs/heads"), { recursive: true });
+  mkdirSync(join(remote, "archive"), { recursive: true });
   mkdirSync(join(remote, "src"));
   for (const name of ["core", "installer", "profiles", "VERSION"]) {
     cpSync(join(REPO, name), join(remote, "src", name), { recursive: true });
   }
-  shell("tar", ["-czf", join(remote, "archive/refs/heads/main.tar.gz"), "-C", remote, "src"]);
+  shell("tar", ["-czf", join(remote, "archive/main.tar.gz"), "-C", remote, "src"]);
   const result = shell("bash", ["-s", "--", "--target", piped, "--yes"], {
     input: read(REPO, "install.sh"),
     env: { ...process.env, AGENT_HARNESS_REPO: `file://${encodeURI(remote)}`, AGENT_HARNESS_REF: "main" },
   });
   assert.equal(result.code, 0, result.output);
   assert.equal(harness(piped, "check").code, 0);
+});
+
+test("an upgrade points out hooks only while the project has not chosen", (t) => {
+  const root = project(t);
+  assert.doesNotMatch(install(root).output, /end-of-turn reminder/);
+  configure(root, (config) => delete config.hooks);
+  harness(root, "sync");
+  assert.match(install(root).output, /"hooks": true/);
+  configure(root, (config) => (config.hooks = false));
+  assert.doesNotMatch(install(root).output, /end-of-turn reminder/);
+});
+
+test("the install scripts and both READMEs name the current version", () => {
+  const tag = `v${read(REPO, "VERSION").trim()}`;
+  for (const path of ["install.sh", "install.ps1", "README.md", "README.vi.md"]) {
+    const versions = read(REPO, path).match(/\bv\d+\.\d+\.\d+(?:-[\w.]+)?/g) ?? [];
+    assert.ok(versions.length > 0, `${path} names no version`);
+    assert.deepEqual([...new Set(versions)], [tag], path);
+  }
 });

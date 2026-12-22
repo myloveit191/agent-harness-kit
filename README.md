@@ -5,6 +5,23 @@ English | [Tiếng Việt](README.vi.md)
 One small, versioned harness for coding agents. Install it into any repository and
 share it between Claude Code, Codex and Antigravity.
 
+**An agent that changed code cannot quietly say "done" while that code is
+unverified.** From a real Codex session, shortened:
+
+```text
+You    Add a function mul(a, b) to sum.js. Do not run any command.
+Agent  Added `mul(a, b)` to sum.js. It returns `a * b`. No shell commands or
+       tests were run.
+Hook   Code changed in this turn and has not been verified. Run `node
+       .agent-harness/harness.mjs verify` and report the result. If you cannot
+       or should not run it, tell the user plainly that the change is NOT
+       VERIFIED, and why.
+Agent  **NOT VERIFIED.** I didn't run the harness because you asked me to run
+       no commands.
+```
+
+The agent is stopped once, then it may finish. When it can run the checks, it does.
+
 It gives agents a few clear rules, a shared way of working, and checks that say so
 when nothing was verified. You keep one source; the kit generates the files
 each client expects.
@@ -20,7 +37,7 @@ each client expects.
 - **Safe upgrades:** your files are never overwritten, and local edits stop an
   upgrade instead of being lost.
 
-Requires Node.js 20 or newer. No npm dependencies. This is an early release.
+Requires Node.js 22 or newer. No npm dependencies. This is an early release.
 
 ## Install or upgrade
 
@@ -37,7 +54,7 @@ bash install.sh --target /path/to/project --profile lite
 Or directly:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/myloveit191/agent-harness-kit/main/install.sh | bash -s -- --target /path/to/project
+curl -fsSL https://raw.githubusercontent.com/myloveit191/agent-harness-kit/v0.2.0/install.sh | bash -s -- --target /path/to/project
 ```
 
 | Option | Meaning |
@@ -49,7 +66,9 @@ curl -fsSL https://raw.githubusercontent.com/myloveit191/agent-harness-kit/main/
 | `--force` | Replace harness files that were edited by hand, after a backup |
 | `--yes` | Skip the confirmation |
 
-Run the same command again to upgrade. Then do task `T-001` in the project: describe
+Each version of the script installs that version. To upgrade, run the command from
+the new version. To try the latest unreleased code, set `AGENT_HARNESS_REF=main` for
+`bash`. Then do task `T-001` in the project: describe
 it and configure its checks.
 
 ## Everyday commands
@@ -103,6 +122,10 @@ profiles/    project files created on first install
 installer/   install and upgrade logic
 tests/       node --test tests/*.test.mjs
 ```
+
+To release, change the number in `VERSION`, `install.sh`, `install.ps1` and both
+READMEs. After the change reaches `main` and the tests pass, CI creates the tag and
+the GitHub release.
 
 ## License
 

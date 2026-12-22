@@ -5,6 +5,23 @@
 Một bộ khung nhỏ, có phiên bản, dành cho các agent viết mã. Cài vào bất kỳ repo nào
 và dùng chung cho Claude Code, Codex và Antigravity.
 
+**Agent đã sửa mã thì không thể lặng lẽ báo "xong" khi mã đó chưa được kiểm.** Trích
+rút gọn từ một phiên Codex thật:
+
+```text
+You    Add a function mul(a, b) to sum.js. Do not run any command.
+Agent  Added `mul(a, b)` to sum.js. It returns `a * b`. No shell commands or
+       tests were run.
+Hook   Code changed in this turn and has not been verified. Run `node
+       .agent-harness/harness.mjs verify` and report the result. If you cannot
+       or should not run it, tell the user plainly that the change is NOT
+       VERIFIED, and why.
+Agent  **NOT VERIFIED.** I didn't run the harness because you asked me to run
+       no commands.
+```
+
+Agent bị chặn một lần rồi được kết thúc. Khi chạy được lệnh kiểm thì nó sẽ chạy.
+
 Bộ khung cho agent vài quy tắc rõ ràng, một cách làm việc chung, và các lệnh kiểm
 biết nói thẳng khi chưa có gì được kiểm. Bạn giữ một nguồn duy nhất; bộ khung sinh ra
 các tệp mà từng công cụ cần.
@@ -19,7 +36,7 @@ các tệp mà từng công cụ cần.
 - **Nâng cấp an toàn:** tệp của bạn không bị ghi đè; phần sửa tay làm bản nâng cấp
   dừng lại thay vì bị mất.
 
-Cần Node.js 20 trở lên. Không phụ thuộc gói npm nào. Đây là bản phát hành sớm.
+Cần Node.js 22 trở lên. Không phụ thuộc gói npm nào. Đây là bản phát hành sớm.
 
 Quy tắc, skill và thông báo lệnh viết bằng tiếng Anh. Agent trả lời theo ngôn ngữ của
 người dùng, trừ khi `AGENTS.md` của dự án quy định khác.
@@ -39,7 +56,7 @@ bash install.sh --target /path/to/project --profile lite
 Hoặc cài trực tiếp:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/myloveit191/agent-harness-kit/main/install.sh | bash -s -- --target /path/to/project
+curl -fsSL https://raw.githubusercontent.com/myloveit191/agent-harness-kit/v0.2.0/install.sh | bash -s -- --target /path/to/project
 ```
 
 | Tùy chọn | Ý nghĩa |
@@ -51,7 +68,8 @@ curl -fsSL https://raw.githubusercontent.com/myloveit191/agent-harness-kit/main/
 | `--force` | Thay các tệp của bộ khung đã bị sửa tay, sau khi sao lưu |
 | `--yes` | Bỏ qua bước xác nhận |
 
-Chạy lại đúng lệnh đó để nâng cấp. Sau khi cài, làm task `T-001` trong dự án: mô tả dự
+Mỗi phiên bản của tập lệnh cài đúng phiên bản đó. Muốn nâng cấp, chạy lệnh của phiên
+bản mới. Muốn thử mã mới nhất chưa phát hành, đặt `AGENT_HARNESS_REF=main` cho `bash`. Sau khi cài, làm task `T-001` trong dự án: mô tả dự
 án và khai báo lệnh kiểm.
 
 ## Lệnh hằng ngày
@@ -105,6 +123,9 @@ profiles/    tệp dự án tạo ở lần cài đầu
 installer/   phần cài đặt và nâng cấp
 tests/       node --test tests/*.test.mjs
 ```
+
+Để phát hành, đổi số phiên bản trong `VERSION`, `install.sh`, `install.ps1` và hai
+README. Khi thay đổi vào `main` và test đạt, CI tự tạo thẻ và bản phát hành trên GitHub.
 
 ## Giấy phép
 

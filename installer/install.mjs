@@ -98,7 +98,8 @@ function prepare(root, options) {
   const managed = new Map([...core, ...generated]);
   const plan = planFiles(root, managed, { ...lock.core, ...lock.generated });
   const hooks = planHooks(root, config);
-  return { installed, lock, core, generated, managed, plan, seeds, hooks };
+  const suggestHooks = installed && config.hooks === undefined;
+  return { installed, lock, core, generated, managed, plan, seeds, hooks, suggestHooks };
 }
 
 function report({ installed, lock, plan, seeds, hooks }) {
@@ -170,6 +171,11 @@ async function main() {
 
   console.log("\nDone. Validation:");
   const code = runCheck(target);
+  if (work.suggestHooks) {
+    console.log(
+      `New: an end-of-turn reminder about unverified code. It is off in this project. To turn it on, add "hooks": true to ${CONFIG_PATH} and run: node ${CORE_DIR}/harness.mjs sync`,
+    );
+  }
   console.log(code === 0 ? "The install is valid." : "Installed, but the errors above need attention.");
   return code;
 }
