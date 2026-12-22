@@ -8,10 +8,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     strategy:
       fail-fast: false
+      # One at a time: the second of two parallel macOS jobs never got a runner.
+      max-parallel: 1
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         node: [20, 24]
