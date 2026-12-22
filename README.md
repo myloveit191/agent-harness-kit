@@ -1,5 +1,7 @@
 # agent-harness-kit
 
+English | [Tiếng Việt](README.vi.md)
+
 One small, versioned harness for coding agents. Install it into any repository and
 share it between Claude Code, Codex and Antigravity.
 
